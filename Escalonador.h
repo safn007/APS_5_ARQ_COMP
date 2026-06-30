@@ -5,94 +5,112 @@
 #include <string>
 using namespace std;
 
+// =======================================================================
+// Processo: dados de cada processo (lidos do arquivo + estado durante a
+// simulação).
+// =======================================================================
 struct Processo {
     int id;
-    int tch;            // tempo de chegada/criação
-    int prio;            // prioridade (menor valor = MAIOR prioridade!)
-    int tcpu;            // tempo total de CPU necessário (demanda original)
-
-    int tcpuRestante;    // quanto ainda falta executar
-    int tempoFim;        // quando o processo termina (-1 = ainda não terminou)
+    int tch;          // tempo de chegada/criação
+    int prio;         // prioridade (menor valor = MAIOR prioridade!)
+    int tcpu;         // tempo total de CPU necessário (demanda original)
+    int tcpuRestante; // quanto ainda falta executar
+    int tempoFim;     // quando o processo termina (-1 = ainda não terminou)
 };
 
 // =======================================================================
-// Escalonador: interface comum aos dois algoritmos (Round Robin e Por
-// Prioridade). O programa principal (main.cpp) chama estes 4 métodos a
-// cada tick de tempo; cada classe abaixo decide a SUA lógica de escolha.
+// Escalonador: interface comum aos dois algoritmos.
+// O simulador (main.cpp) chama estes métodos a cada tick de tempo.
+// Cada classe concreta decide a SUA lógica de escolha.
 // =======================================================================
-
 class Escalonador {
 public:
     virtual ~Escalonador() {}
 
-    // chamado quando um processo chega (tch == tempo atual da simulação)
+    // Chamado quando um processo chega (tch == tempo atual da simulação).
     virtual void aoChegarProcesso(const Processo& p) = 0;
 
-    // decide quem deve ocupar a CPU no próximo tick.
+    // Decide quem deve ocupar a CPU neste tick.
     //   processoAtual  = id do processo que rodou no tick anterior (-1 se nenhum)
-    //   ticksNoQuantum = quantos ticks seguidos processoAtual já rodou sem
-    //                    trocar (usado pelo Round Robin; PorPrioridade ignora)
-    // retorna o id escolhido, ou -1 se não há ninguém pronto.
+    //   ticksNoQuantum = quantos ticks seguidos processoAtual já rodou sem trocar
+    //                    (usado pelo Round Robin; PorPrioridade ignora este parâmetro)
+    // Retorna o id escolhido, ou -1 se não há ninguém pronto.
     virtual int escolherProximo(int processoAtual, int ticksNoQuantum) = 0;
 
-    // chamado quando um processo termina (tcpuRestante chega a 0)
+    // Chamado quando um processo termina (tcpuRestante chega a 0).
     virtual void aoTerminarProcesso(int id) = 0;
 
     virtual string nome() = 0;
 };
 
 // =======================================================================
-// RoundRobin: mantém uma fila simples (vector usado como fila FIFO).
+// RoundRobin
+//
+// Modelo de fila adotado: o processo em execução FICA na posição 0 de
+// filaProntos enquanto roda. Isso resolve naturalmente duas perguntas:
+//   - "o processo atual ainda está vivo?" -> sim se filaProntos[0] == processoAtual
+//   - "o quantum expirou?" -> sim se ticksNoQuantum >= quantum
+// Quando termina, aoTerminarProcesso o remove da fila (ele estava em [0]).
+// Quando o quantum expira, escolherProximo o move do [0] para o final.
 // =======================================================================
 class RoundRobin : public Escalonador {
 private:
     int quantum;
-    vector<int> filaProntos;   // ids dos processos prontos, em ordem de fila
+    vector<int> filaProntos; // ids em ordem de fila; [0] é quem está (ou vai) rodar
 
 public:
-    RoundRobin(int q) : quantum(q){}
+    RoundRobin(int q) {
+        quantum = q;
+    }
 
     void aoChegarProcesso(const Processo& p) {
+        // Insere no final da fila.
+        // O simulador já chama este método em ordem de ID dentro do mesmo
+        // tick (por causa do sort em Simulador), então a fila já fica com
+        // a ordem correta de desempate automaticamente.
         filaProntos.push_back(p.id);
-        // TODO: coloquem p.id no FINAL da fila.
-        //   filaProntos.push_back(p.id);
-        //
-        // Lembrete do enunciado: se dois processos chegam no MESMO tick, a
-        // ordem entre eles segue o ID (menor primeiro). O programa
-        // principal já chama este método em ordem de ID dentro do mesmo
-        // tick, então normalmente basta inserir na ordem em que for chamado.
     }
 
     int escolherProximo(int processoAtual, int ticksNoQuantum) {
-        // TODO: lógica central do Round Robin. Pontos a decidir:
-        //
-        // 1. Se processoAtual ainda está rodando (ele não terminou -- como
-        //    saber isso aqui?) e ticksNoQuantum < quantum -> ele continua,
-        //    retornem processoAtual.
-        //
-        // 2. Se ticksNoQuantum == quantum (quantum expirou) -> ele volta
-        //    pro FINAL da fila, e o primeiro da fila assume a CPU.
-        //
-        // 3. Se a fila estiver vazia -> retornem -1.
-        //
-        // Dica: com vector usado como fila,
-        //   - o "primeiro da fila" é filaProntos[0]
-        //   - pra remover o primeiro: filaProntos.erase(filaProntos.begin())
-        //   - pra colocar no fim: filaProntos.push_back(id)
+        if (filaProntos.empty()) {
+            return -1;
+        }
 
-        return -1;  // placeholder -- substituam pela lógica real
+        // Caso 1: o processo atual ainda está na frente da fila (não terminou)
+        // E o quantum ainda não se esgotou -> ele continua rodando.
+        if (processoAtual != -1
+            && filaProntos[0] == processoAtual
+            && ticksNoQuantum < quantum) {
+            return processoAtual;
+        }
+
+        // Caso 2: o quantum expirou E o processo atual ainda está na fila
+        // (ou seja, ele não terminou -- se tivesse terminado, aoTerminarProcesso
+        // já o teria removido da fila e filaProntos[0] != processoAtual).
+        // Neste caso, movemos o processo atual do início para o FINAL da fila.
+        if (processoAtual != -1 && filaProntos[0] == processoAtual) {
+            filaProntos.erase(filaProntos.begin());
+            filaProntos.push_back(processoAtual);
+        }
+
+        // Caso 3: ou o processo atual terminou (foi removido por aoTerminarProcesso,
+        // então filaProntos[0] != processoAtual), ou acabou de haver uma rotação
+        // acima. Em ambos os casos, o próximo a rodar é quem está na frente da fila.
+        if (filaProntos.empty()) {
+            return -1;
+        }
+        return filaProntos[0];
     }
 
     void aoTerminarProcesso(int id) {
-        // TODO: garantam que esse id não fique (ou não volte) na fila.
-        // Procurem com um for simples; se encontrarem, removam com erase.
-        // Exemplo de busca simples:
-        //   for (int i = 0; i < (int)filaProntos.size(); i++) {
-        //       if (filaProntos[i] == id) {
-        //           filaProntos.erase(filaProntos.begin() + i);
-        //           break;
-        //       }
-        //   }
+        // O processo que termina sempre está em filaProntos[0] (estava rodando),
+        // mas usamos um for por segurança.
+        for (int i = 0; i < (int)filaProntos.size(); i++) {
+            if (filaProntos[i] == id) {
+                filaProntos.erase(filaProntos.begin() + i);
+                break;
+            }
+        }
     }
 
     string nome() {
@@ -101,8 +119,17 @@ public:
 };
 
 // =======================================================================
-// PorPrioridade: escolhe sempre, entre os prontos, o de maior prioridade
-// (ou seja, MENOR valor de prio); em empate, o de menor id.
+// PorPrioridade
+//
+// Modelo adotado: o processo em execução PERMANECE em `prontos` enquanto
+// roda (só sai quando termina, via aoTerminarProcesso). A cada tick,
+// escolherProximo varre o vetor inteiro e devolve o id de quem tem o
+// menor valor de prio (= maior prioridade); em empate, o menor id.
+// Se um processo de maior prioridade chegar no meio da execução de outro,
+// na próxima chamada de escolherProximo ele já "ganha" a comparação --
+// o simulador detecta a troca (escolhido != processoAtual) e dispara o
+// chaveamento de contexto automaticamente. A preempção não precisa de
+// nenhuma lógica extra aqui.
 // =======================================================================
 class PorPrioridade : public Escalonador {
 private:
@@ -114,31 +141,42 @@ private:
 
 public:
     void aoChegarProcesso(const Processo& p) {
-        
-        
-        // TODO: adicionem {p.id, p.prio} em `prontos`. Exemplo:
-        //   ProntoInfo info;
-        //   info.id = p.id;
-        //   info.prio = p.prio;
-        //   prontos.push_back(info);
+        ProntoInfo info;
+        info.id   = p.id;
+        info.prio = p.prio;
+        prontos.push_back(info);
     }
 
     int escolherProximo(int processoAtual, int ticksNoQuantum) {
-        // TODO: percorram `prontos` com um for simples e encontrem o de
-        // MENOR prio (maior prioridade); em empate, o de menor id. Se
-        // `prontos` estiver vazio, retornem -1.
-        //
-        // Dica: não precisam de nenhuma lógica especial de "interromper"
-        // o processo atual -- a cada tick vocês perguntam de novo quem
-        // tem a maior prioridade entre os prontos. Se um processo de
-        // prioridade mais alta tiver chegado, ele já "ganha" essa
-        // comparação, e o programa principal detecta a troca sozinho.
+        if (prontos.empty()) {
+            return -1;
+        }
 
-        return -1;  // placeholder -- substituam pela lógica real
+        // Varre todo o vetor procurando o de menor prio (= maior prioridade).
+        // Em empate de prio, escolhe o de menor id.
+        int melhorIdx = 0;
+        for (int i = 1; i < (int)prontos.size(); i++) {
+            bool iEhMelhor;
+            if (prontos[i].prio != prontos[melhorIdx].prio) {
+                iEhMelhor = (prontos[i].prio < prontos[melhorIdx].prio);
+            } else {
+                iEhMelhor = (prontos[i].id < prontos[melhorIdx].id);
+            }
+            if (iEhMelhor) {
+                melhorIdx = i;
+            }
+        }
+
+        return prontos[melhorIdx].id;
     }
 
     void aoTerminarProcesso(int id) {
-        // TODO: removam de `prontos` o processo com esse id (for simples + erase).
+        for (int i = 0; i < (int)prontos.size(); i++) {
+            if (prontos[i].id == id) {
+                prontos.erase(prontos.begin() + i);
+                break;
+            }
+        }
     }
 
     string nome() {
