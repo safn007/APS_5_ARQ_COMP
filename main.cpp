@@ -3,6 +3,7 @@
 #include <sstream>
 #include <vector>
 #include <string>
+#include <iomanip>
 #include "Escalonador.h"
 
 using namespace std;
@@ -259,9 +260,9 @@ void escreverSaida(const string& caminho, vector<Resultado>& resultados) {
         Resultado& r = resultados[i];
 
         arquivo << "=== " << r.nomeAlgoritmo << " ===" << endl;
-        arquivo << "Tempo medio de retorno: " << r.tempoMedioRetorno << endl;
+        arquivo << "Tempo medio de retorno: " << fixed << setprecision(2) << r.tempoMedioRetorno << endl;
         arquivo << "Numero de chaveamentos de contexto: " << r.numChaveamentos << endl;
-        arquivo << "Overhead de chaveamento: " << r.overheadChaveamento << endl;
+        arquivo << "Overhead de chaveamento: " << fixed << setprecision(2) << r.overheadChaveamento << endl;
         arquivo << "Tempo total da simulacao: " << r.tempoTotalSimulacao << endl;
         arquivo << "Linha do tempo de ocupacao da CPU:" << endl;
 

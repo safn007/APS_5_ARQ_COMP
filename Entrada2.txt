@@ -2,12 +2,4 @@
 1,0,2,6
 2,2,1,4
 3,3,3,2
-nProc,quantum,tTroca
-ID,Tch,Prio,Tcpu
-nProc: numero de processos
-quantum: fatia de tempo do Round Robin
-tTroca: tempo de chaveamento de contexto
-ID: identificador do processo
-Tch: tempo de chegada/criacao do processo
-Prio: prioridade do processo
-Tcpu: tempo total de CPU que o processo necessita
+
