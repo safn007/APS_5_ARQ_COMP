@@ -8,21 +8,16 @@
 
 using namespace std;
 
-// =======================================================================
-// Resultado: o que cada simulação (um algoritmo) produz no final.
-// =======================================================================
+
 struct Resultado {
     string nomeAlgoritmo;
-    vector<string> timeline;       // um item por tick: id (como texto), "Escalonador" ou "-"
+    vector<string> timeline;       
     int numChaveamentos;
     int tempoTotalSimulacao;
     double overheadChaveamento;
     double tempoMedioRetorno;
 };
 
-// =======================================================================
-// EntradaSimulacao: tudo que vem do arquivo de entrada.
-// =======================================================================
 struct EntradaSimulacao {
     int nProc;
     int quantum;
@@ -30,11 +25,8 @@ struct EntradaSimulacao {
     vector<Processo> processos;
 };
 
-// -----------------------------------------------------------------------
-// ordenarPorChegada: ordena por (tch, id) usando ordenação por seleção
-// (sem usar a biblioteca <algorithm>, só for/if e troca manual).
-// -----------------------------------------------------------------------
-void ordenarPorChegada(vector<Processo>& processos) {
+
+void ordenarPorChegada(vector<Processo>& processos) { // fila de prontos já em ordem (desempate feito antes)
     int n = (int)processos.size();
 
     for (int i = 0; i < n - 1; i++) {
@@ -60,24 +52,18 @@ void ordenarPorChegada(vector<Processo>& processos) {
     }
 }
 
-// -----------------------------------------------------------------------
-// encontrarPorId: busca um processo pelo id, com um for simples.
-// -----------------------------------------------------------------------
+
 Processo* encontrarPorId(vector<Processo>& processos, int id) {
     for (int i = 0; i < (int)processos.size(); i++) {
         if (processos[i].id == id) {
             return &processos[i];
         }
     }
-    return 0;  // não encontrado (não deveria acontecer)
+    return 0;  
 }
 
-// =======================================================================
-// simular: loop genérico de tempo (tick a tick), igual para os dois
-// algoritmos -- a diferença entre Round Robin e Por Prioridade fica
-// inteiramente dentro do objeto `escalonador` (Escalonador.h).
-// =======================================================================
-Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTroca) {
+
+Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTroca) { // um simular para cada algoritmo
     ordenarPorChegada(processos);
 
     int n = (int)processos.size();
@@ -85,8 +71,8 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
     int t = 0;
     int proximaChegadaIdx = 0;
 
-    int processoAtual = -1;     // id "carregado" na CPU (-1 = CPU nunca ocupada ainda)
-    int ticksNoQuantum = 0;     // ticks seguidos que processoAtual roda sem trocar
+    int processoAtual = -1;     
+    int ticksNoQuantum = 0;     
     int ticksTrocaRestantes = 0;
 
     int numChaveamentos = 0;
@@ -95,14 +81,14 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
     vector<string> timeline;
 
     while (terminados < n) {
-        // 1) registra as chegadas deste tick (já em ordem de id, por causa do sort acima)
-        while (proximaChegadaIdx < n && processos[proximaChegadaIdx].tch == t) {
+        
+        while (proximaChegadaIdx < n && processos[proximaChegadaIdx].tch == t) { //add processos que chegam no tempo atual
             escalonador.aoChegarProcesso(processos[proximaChegadaIdx]);
             proximaChegadaIdx++;
         }
 
-        // 2) se já estamos no meio de uma troca de contexto, só conta o tick
-        if (ticksTrocaRestantes > 0) {
+       
+        if (ticksTrocaRestantes > 0) { // 
             timeline.push_back("Escalonador");
             ticksTrocaRestantes--;
             ticksGastosTrocando++;
@@ -110,11 +96,11 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
             continue;
         }
 
-        // 3) pergunta ao escalonador (Round Robin ou Por Prioridade) quem deve rodar
+       
         int escolhido = escalonador.escolherProximo(processoAtual, ticksNoQuantum);
 
         if (escolhido == -1) {
-            // não deve acontecer nos casos de teste típicos, mas tratamos por segurança
+            
             timeline.push_back("-");
             processoAtual = -1;
             ticksNoQuantum = 0;
@@ -122,16 +108,6 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
             continue;
         }
 
-        // -------------------------------------------------------------------
-        // DECISAO DE MODELAGEM (documentem isso no relatorio!):
-        // Consideramos que NAO ha troca de contexto quando a CPU estava
-        // "nunca ocupada" (processoAtual == -1) e um processo entra nela
-        // por primeira vez. Toda OUTRA mudanca de processo -- inclusive
-        // depois que um processo TERMINA e outro diferente assume -- conta
-        // como chaveamento, conforme a regra do enunciado: "se um processo
-        // finaliza antes do quantum, a troca de contexto deve acontecer
-        // logo".
-        // -------------------------------------------------------------------
         if (escolhido != processoAtual && processoAtual != -1) {
             numChaveamentos++;
             ticksTrocaRestantes = tTroca;
@@ -147,7 +123,7 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
             }
         }
 
-        // 4) executa 1 tick do processo escolhido
+        
         Processo* p = encontrarPorId(processos, escolhido);
         p->tcpuRestante--;
         timeline.push_back(to_string(p->id));
@@ -155,7 +131,7 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
         if (escolhido == processoAtual) {
             ticksNoQuantum++;
         } else {
-            // primeira vez que ele assume a CPU (caso do processoAtual == -1 acima)
+           
             processoAtual = escolhido;
             ticksNoQuantum = 1;
         }
@@ -166,10 +142,7 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
             p->tempoFim = t;
             escalonador.aoTerminarProcesso(p->id);
             terminados++;
-            // OBS: nao zeramos processoAtual aqui de proposito -- ele
-            // continua "carregado" (mesmo ja tendo terminado) ate que o
-            // escalonador escolha um processo diferente. Isso garante o
-            // chaveamento apos o termino, conforme a decisao acima.
+            
         }
     }
 
@@ -196,9 +169,7 @@ Resultado simular(vector<Processo> processos, Escalonador& escalonador, int tTro
     return r;
 }
 
-// -----------------------------------------------------------------------
-// dividirInteiros: separa uma linha "1,2,3" em inteiros (sem <algorithm>).
-// -----------------------------------------------------------------------
+
 vector<int> dividirInteiros(const string& linha) {
     vector<int> valores;
     stringstream ss(linha);
@@ -209,12 +180,7 @@ vector<int> dividirInteiros(const string& linha) {
     return valores;
 }
 
-// =======================================================================
-// lerEntrada: lê o arquivo .txt no formato do enunciado.
-//   linha 1:        nProc,quantum,tTroca
-//   linhas 2..n+1:  ID,Tch,Prio,Tcpu
-// Linhas extras depois disso (legendas) sao ignoradas de proposito.
-// =======================================================================
+
 EntradaSimulacao lerEntrada(const string& caminho) {
     EntradaSimulacao entrada;
     entrada.nProc = 0;
@@ -250,9 +216,7 @@ EntradaSimulacao lerEntrada(const string& caminho) {
     return entrada;
 }
 
-// =======================================================================
-// escreverSaida: grava os resultados de cada algoritmo no arquivo .txt
-// =======================================================================
+
 void escreverSaida(const string& caminho, vector<Resultado>& resultados) {
     ofstream arquivo(caminho.c_str());
 
@@ -273,9 +237,6 @@ void escreverSaida(const string& caminho, vector<Resultado>& resultados) {
     }
 }
 
-// =======================================================================
-// main: le a entrada, roda as duas simulacoes, escreve a saida.
-// =======================================================================
 int main(int argc, char* argv[]) {
     if (argc < 3) {
         cerr << "Uso: " << argv[0] << " <arquivo_entrada> <arquivo_saida>" << endl;
@@ -287,11 +248,11 @@ int main(int argc, char* argv[]) {
 
     EntradaSimulacao entrada = lerEntrada(caminhoEntrada);
 
-    // Rodada 1: Round Robin (cópia própria dos processos)
+    // Round Robin
     RoundRobin rr(entrada.quantum);
     Resultado resultadoRR = simular(entrada.processos, rr, entrada.tTroca);
 
-    // Rodada 2: Por Prioridade (outra cópia, do MESMO estado inicial)
+    // Por Prioridade
     PorPrioridade pp;
     Resultado resultadoPP = simular(entrada.processos, pp, entrada.tTroca);
 

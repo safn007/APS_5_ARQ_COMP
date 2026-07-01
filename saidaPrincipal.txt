@@ -1,0 +1,16 @@
+=== Round Robin ===
+Tempo medio de retorno: 18.50
+Numero de chaveamentos de contexto: 6
+Overhead de chaveamento: 0.43
+Tempo total da simulacao: 28
+Linha do tempo de ocupacao da CPU:
+1 1 1 Escalonador Escalonador 2 2 2 Escalonador Escalonador 3 3 3 Escalonador Escalonador 1 1 1 Escalonador Escalonador 4 4 Escalonador Escalonador 3 Escalonador Escalonador 1 
+
+=== Por Prioridade ===
+Tempo medio de retorno: 13.75
+Numero de chaveamentos de contexto: 4
+Overhead de chaveamento: 0.33
+Tempo total da simulacao: 24
+Linha do tempo de ocupacao da CPU:
+1 1 Escalonador Escalonador 2 2 2 Escalonador Escalonador 3 3 3 3 Escalonador Escalonador 1 1 1 1 1 Escalonador Escalonador 4 4 
+
